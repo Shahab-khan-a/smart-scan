@@ -362,6 +362,9 @@ export async function warpDocumentFromUri(
 export interface ProcessOptions {
   quality?: number;
   maxDimension?: number;
+  /** Optional automatic 4-corner document detection & perspective flatten
+   *  before enhancement (off by default when CropScreen already warped). */
+  autoCrop?: boolean;
   /** Optional explicit 2x super-resolution for tiny low-res inputs; off by default
    *  to preserve exact original strokes without synthetic interpolation. */
   superRes?: boolean;
@@ -408,6 +411,12 @@ export async function processImage(
   let pixels = await decodeJpegToPixels(normalized.uri);
   if (Math.max(pixels.width, pixels.height) > maxDimension) {
     throw new AppError('image-too-large');
+  }
+  if (options?.autoCrop === true && Math.max(pixels.width, pixels.height) >= 32) {
+    const detected = detectDocumentCorners(pixels);
+    if (detected) {
+      pixels = warpPerspective(pixels, detected.quad, maxDimension);
+    }
   }
   if (options?.superRes === true) {
     const longest = Math.max(pixels.width, pixels.height);

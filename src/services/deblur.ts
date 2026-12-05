@@ -237,7 +237,7 @@ export function estimateDocumentBlur(image: PixelImage): BlurAnalysis {
   const motionAngleDeg = avgSteepX < avgSteepY ? 0 : 90;
 
   const isLowRes = Math.max(w, h) < 700;
-  const isBlurry = edgeCount > 10 && blurScore >= 0.32 && noiseLevel < 15;
+  const isBlurry = edgeCount > 10 && blurScore >= 0.24 && noiseLevel < 15;
 
   let blurType: BlurKind = 'sharp';
   if (isBlurry) {

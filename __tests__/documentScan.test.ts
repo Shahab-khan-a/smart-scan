@@ -106,4 +106,33 @@ describe('documentScan', () => {
     for (let i = 3; i < data.length; i += 4) data[i] = 255;
     expect(detectDocumentCorners({ data, width: 64, height: 64 })).toBeNull();
   });
+
+  it('handles a document with one edge touching/clipped at the frame border', () => {
+    const width = 180;
+    const height = 220;
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        // Paper touches bottom border (y >= 20) and is angled on left/top/right.
+        const inPaper = x >= 22 && x <= 160 && y >= 25;
+        if (inPaper) {
+          data[i] = 225;
+          data[i + 1] = 225;
+          data[i + 2] = 225;
+        } else {
+          data[i] = 120;
+          data[i + 1] = 75;
+          data[i + 2] = 45;
+        }
+        data[i + 3] = 255;
+      }
+    }
+    const img: PixelImage = { data, width, height };
+    const detected = detectDocumentCorners(img);
+    expect(detected).not.toBeNull();
+    const warped = warpPerspective(img, detected!.quad, 800);
+    expect(warped.width).toBeGreaterThan(100);
+    expect(warped.height).toBeGreaterThan(140);
+  });
 });

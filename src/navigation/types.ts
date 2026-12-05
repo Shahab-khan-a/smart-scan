@@ -25,6 +25,8 @@ export type RootStackParamList = {
     width: number;
     height: number;
     isDocument?: boolean;
+    /** Original uncropped photo URI for true Before/After comparison. */
+    sourceUri?: string;
   };
   Result: {
     /** Cleaned output image URI. */

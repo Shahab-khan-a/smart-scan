@@ -474,7 +474,7 @@ function extractTopComponents(mask: Uint8Array, w: number, h: number): Component
     }
 
     const frac = area / (w * h);
-    if (frac >= 0.08 && frac <= 0.94 && boundary.length >= 16) {
+    if (frac >= 0.08 && frac <= 0.97 && boundary.length >= 16) {
       components.push({
         area,
         boundary,
@@ -526,8 +526,8 @@ function fitQuadToComponent(
   const c3 = intersectLines(lines[2], lines[3]);
   if (!c0 || !c1 || !c2 || !c3) return null;
 
-  // Reject corners far outside the frame.
-  const margin = Math.max(data.w, data.h) * 0.15;
+  // Allow partially off-screen corners up to 28% beyond the frame before clamping.
+  const margin = Math.max(data.w, data.h) * 0.28;
   const rawCorners = [c0, c1, c2, c3];
   for (const c of rawCorners) {
     if (c.x < -margin || c.x > data.w - 1 + margin || c.y < -margin || c.y > data.h - 1 + margin) {
@@ -548,7 +548,7 @@ function fitQuadToComponent(
   const qArea = polygonArea(orderedQuad);
   const imgArea = data.w * data.h;
   const areaFrac = qArea / imgArea;
-  if (areaFrac < 0.1 || areaFrac > 0.95) return null;
+  if (areaFrac < 0.1 || areaFrac > 0.97) return null;
 
   const minAngle = minQuadAngleDeg(orderedQuad);
   if (minAngle < 42) return null;

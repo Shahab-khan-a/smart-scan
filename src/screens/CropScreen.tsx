@@ -248,7 +248,11 @@ export default function CropScreen({ route, navigation }: CropScreenProps): Reac
       setDocumentCropped(true);
       setPreset('original');
       if (navigateAfter) {
-        navigation.navigate('Enhance', { ...warped, isDocument: true });
+        navigation.navigate('Enhance', {
+          ...warped,
+          isDocument: true,
+          sourceUri: originalRef.current.uri,
+        });
       }
     } catch (e: any) {
       showAlert('Could not crop document', toAppError(e, 'unknown').message);
@@ -492,6 +496,7 @@ export default function CropScreen({ route, navigation }: CropScreenProps): Reac
                 width: current.width,
                 height: current.height,
                 isDocument: documentCropped,
+                sourceUri: originalRef.current.uri,
               });
             }
           }}

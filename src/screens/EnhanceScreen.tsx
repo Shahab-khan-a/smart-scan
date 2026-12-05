@@ -98,7 +98,8 @@ function fromStoredSettings(s: StoredSettings): EngineSettings {
 export default function EnhanceScreen({ route, navigation }: EnhanceScreenProps): React.JSX.Element {
   const { colors, spacing, typography } = useTheme();
   const { settings: appSettings, updateEnhanceSettings } = useSettings();
-  const { uri, width, height, isDocument } = route.params;
+  const { uri, width, height, isDocument, sourceUri } = route.params;
+  const originalPhotoUri = sourceUri ?? uri;
 
   const [engineSettings, setEngineSettings] = useState<EngineSettings>(() =>
     isDocument ? getPreset('auto-clean') : fromStoredSettings(appSettings.lastEnhanceSettings),
@@ -113,9 +114,9 @@ export default function EnhanceScreen({ route, navigation }: EnhanceScreenProps)
   const [lastCleanedUri, setLastCleanedUri] = useState<string | null>(null);
   const [showOriginal, setShowOriginal] = useState(false);
 
-  // Hold-to-compare: while held, show the unprocessed image; on release
-  // show the last cleaned result (or the input image if none yet).
-  const previewUri = showOriginal ? uri : (lastCleanedUri ?? uri);
+  // Hold-to-compare: while held, show the unprocessed original photo; on release
+  // show the last cleaned result (or the cropped input image if none yet).
+  const previewUri = showOriginal ? originalPhotoUri : (lastCleanedUri ?? uri);
   const canCompare = lastCleanedUri != null;
 
   const applyPreset = (id: PresetName) => {
@@ -151,7 +152,7 @@ export default function EnhanceScreen({ route, navigation }: EnhanceScreenProps)
       updateEnhanceSettings(stored);
       navigation.navigate('Result', {
         uri: result.uri,
-        originalUri: uri,
+        originalUri: originalPhotoUri,
         width: result.width,
         height: result.height,
         bytes: result.bytes,
