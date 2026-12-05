@@ -118,19 +118,22 @@ function mirrorCoord(i: number, n: number): number {
 
 function buildGaussianPsfSpectrum(
   size: number,
-  sigma: number,
+  sigmaX: number,
+  sigmaY: number = sigmaX,
 ): { hRe: Float64Array; hIm: Float64Array } {
   const hRe = new Float64Array(size * size);
   const hIm = new Float64Array(size * size);
-  const radius = Math.min(8, Math.ceil(sigma * 3));
-  const twoSigma2 = 2 * sigma * sigma;
+  const radiusX = Math.min(8, Math.ceil(sigmaX * 3));
+  const radiusY = Math.min(8, Math.ceil(sigmaY * 3));
+  const twoSx2 = 2 * sigmaX * sigmaX;
+  const twoSy2 = 2 * sigmaY * sigmaY;
   let sum = 0;
 
-  for (let dy = -radius; dy <= radius; dy++) {
+  for (let dy = -radiusY; dy <= radiusY; dy++) {
     const wy = (dy + size) % size;
-    for (let dx = -radius; dx <= radius; dx++) {
+    for (let dx = -radiusX; dx <= radiusX; dx++) {
       const wx = (dx + size) % size;
-      const val = Math.exp(-(dx * dx + dy * dy) / twoSigma2);
+      const val = Math.exp(-(dx * dx) / twoSx2 - (dy * dy) / twoSy2);
       hRe[wy * size + wx] = val;
       sum += val;
     }
@@ -142,6 +145,8 @@ function buildGaussianPsfSpectrum(
   return { hRe, hIm };
 }
 
+export type BlurKind = 'sharp' | 'optical' | 'motion' | 'low-res';
+
 export interface BlurAnalysis {
   /** 0 = razor sharp, 1 = heavily blurred. */
   blurScore: number;
@@ -149,19 +154,31 @@ export interface BlurAnalysis {
   noiseLevel: number;
   /** True when genuine optical/motion softness is detected without excessive noise. */
   isBlurry: boolean;
+  /** Classified blur cause. */
+  blurType: BlurKind;
+  /** Dominant blur axis angle in degrees (0 = horizontal, 90 = vertical) for motion blur. */
+  motionAngleDeg: number;
+  /** Directional anisotropy ratio in [0, 1]. */
+  directionalRatio: number;
 }
 
 /**
- * Measure edge transition sharpness and flat-region noise on luminance.
- * Sharp text has steep 1-2px step transitions (high 1px-diff vs 3px-span ratio),
- * whereas out-of-focus text spreads edges across 3-6px.
+ * Measure edge transition sharpness, directional blur anisotropy, low-res
+ * risk, and flat-region noise on luminance.
  */
 export function estimateDocumentBlur(image: PixelImage): BlurAnalysis {
   assertValidImage(image);
   const w = image.width;
   const h = image.height;
   if (w < 8 || h < 8) {
-    return { blurScore: 0, noiseLevel: 0, isBlurry: false };
+    return {
+      blurScore: 0,
+      noiseLevel: 0,
+      isBlurry: false,
+      blurType: 'sharp',
+      motionAngleDeg: 0,
+      directionalRatio: 0,
+    };
   }
   const n = w * h;
   const lum = new Float32Array(n);
@@ -171,10 +188,13 @@ export function estimateDocumentBlur(image: PixelImage): BlurAnalysis {
 
   let edgeCount = 0;
   let steepRatioSum = 0;
+  let steepXSum = 0;
+  let steepXCount = 0;
+  let steepYSum = 0;
+  let steepYCount = 0;
   let flatCount = 0;
   let flatLapSum = 0;
 
-  // Sample grid (step 2 on large images for speed).
   const step = Math.max(1, Math.floor(Math.min(w, h) / 400));
   for (let y = 3; y < h - 3; y += step) {
     const row = y * w;
@@ -188,10 +208,17 @@ export function estimateDocumentBlur(image: PixelImage): BlurAnalysis {
       const gy3 = Math.abs(lum[p + 3 * w] - lum[p - 3 * w]) * 0.5;
       const g3 = Math.max(gx3, gy3);
 
-      if (g3 >= 24) {
+      if (g1 >= 14 && g3 >= 24) {
         edgeCount++;
-        // On a sharp 1px step edge, g1 ~= g3 (ratio ~1.0). On a wide blur ramp, g1 << g3.
         steepRatioSum += Math.min(1, g1 / g3);
+        if (gx1 >= 14 && gx3 >= 24) {
+          steepXSum += Math.min(1, gx1 / gx3);
+          steepXCount++;
+        }
+        if (gy1 >= 14 && gy3 >= 24) {
+          steepYSum += Math.min(1, gy1 / gy3);
+          steepYCount++;
+        }
       } else if (g3 < 8) {
         const lap = Math.abs(4 * lum[p] - lum[p - 1] - lum[p + 1] - lum[p - w] - lum[p + w]);
         flatLapSum += lap;
@@ -203,8 +230,30 @@ export function estimateDocumentBlur(image: PixelImage): BlurAnalysis {
   const avgSteepness = edgeCount > 10 ? steepRatioSum / edgeCount : 1;
   const blurScore = clamp((0.72 - avgSteepness) / 0.45, 0, 1);
   const noiseLevel = flatCount > 20 ? (flatLapSum / flatCount) * 0.45 : 0;
-  const isBlurry = edgeCount > 10 && blurScore >= 0.35 && noiseLevel < 15;
-  return { blurScore, noiseLevel, isBlurry };
+
+  const avgSteepX = steepXCount > 5 ? steepXSum / steepXCount : avgSteepness;
+  const avgSteepY = steepYCount > 5 ? steepYSum / steepYCount : avgSteepness;
+  const directionalRatio = clamp(Math.abs(avgSteepX - avgSteepY) / Math.max(0.15, avgSteepness), 0, 1);
+  const motionAngleDeg = avgSteepX < avgSteepY ? 0 : 90;
+
+  const isLowRes = Math.max(w, h) < 700;
+  const isBlurry = edgeCount > 10 && blurScore >= 0.32 && noiseLevel < 15;
+
+  let blurType: BlurKind = 'sharp';
+  if (isBlurry) {
+    if (directionalRatio >= 0.25) blurType = 'motion';
+    else if (isLowRes) blurType = 'low-res';
+    else blurType = 'optical';
+  }
+
+  return {
+    blurScore,
+    noiseLevel,
+    isBlurry,
+    blurType,
+    motionAngleDeg,
+    directionalRatio,
+  };
 }
 
 /**
@@ -216,14 +265,15 @@ export function wienerDeblurGray(
   lum: Float32Array,
   width: number,
   height: number,
-  sigma = 0.85,
+  sigmaX = 0.85,
   nsr = 0.085,
+  sigmaY: number = sigmaX,
 ): Float32Array {
-  if (width < 4 || height < 4 || sigma <= 0.1) {
+  if (width < 4 || height < 4 || (sigmaX <= 0.1 && sigmaY <= 0.1)) {
     return Float32Array.from(lum);
   }
 
-  const { hRe, hIm } = buildGaussianPsfSpectrum(TILE_SIZE, sigma);
+  const { hRe, hIm } = buildGaussianPsfSpectrum(TILE_SIZE, sigmaX, sigmaY);
   // Precompute Wiener filter G = H* / (|H|^2 + K)
   const gRe = new Float64Array(TILE_SIZE * TILE_SIZE);
   const gIm = new Float64Array(TILE_SIZE * TILE_SIZE);
@@ -326,9 +376,10 @@ export function wienerDeblurImage(
       height: image.height,
     };
   }
+  let blurAnalysis: BlurAnalysis | null = null;
   if (onlyIfBlurry) {
-    const analysis = estimateDocumentBlur(image);
-    if (!analysis.isBlurry) {
+    blurAnalysis = estimateDocumentBlur(image);
+    if (!blurAnalysis.isBlurry) {
       return {
         data: new Uint8ClampedArray(image.data),
         width: image.width,
@@ -343,9 +394,15 @@ export function wienerDeblurImage(
     lum[p] = 0.299 * image.data[i] + 0.587 * image.data[i + 1] + 0.114 * image.data[i + 2];
   }
 
-  const sigma = 0.65 + s * 0.35; // Conservative 0.65..1.00px PSF
+  const baseSigma = 0.65 + s * 0.35; // Conservative 0.65..1.00px PSF
+  let sigmaX = baseSigma;
+  let sigmaY = baseSigma;
+  if (blurAnalysis?.blurType === 'motion') {
+    if (blurAnalysis.motionAngleDeg === 0) sigmaX = baseSigma * 1.25;
+    else sigmaY = baseSigma * 1.25;
+  }
   const nsr = Math.max(0.075, 0.12 - s * 0.045); // Strong noise regularization
-  const restoredLum = wienerDeblurGray(lum, image.width, image.height, sigma, nsr);
+  const restoredLum = wienerDeblurGray(lum, image.width, image.height, sigmaX, nsr, sigmaY);
 
   const out = new Uint8ClampedArray(image.data.length);
   for (let p = 0, i = 0; p < n; p++, i += 4) {
@@ -482,4 +539,114 @@ export function upscaleDocumentSuperRes(
 
   // Follow upscaling with light Wiener deblurring to crisp up upscaled edges.
   return wienerDeblurImage({ data: out, width: outW, height: outH }, 55);
+}
+
+/* ------------------------------------------------------------------ */
+/* Conservative Richardson-Lucy Text Deconvolution                     */
+/* ------------------------------------------------------------------ */
+
+function convolveSeparable3x3(
+  src: Float32Array,
+  w: number,
+  h: number,
+  k0: number,
+  k1: number,
+): Float32Array {
+  const tmp = new Float32Array(src.length);
+  const out = new Float32Array(src.length);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const xm = x > 0 ? x - 1 : 0;
+      const xp = x < w - 1 ? x + 1 : w - 1;
+      tmp[row + x] = src[row + xm] * k1 + src[row + x] * k0 + src[row + xp] * k1;
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    const ym = y > 0 ? y - 1 : 0;
+    const yp = y < h - 1 ? y + 1 : h - 1;
+    for (let x = 0; x < w; x++) {
+      out[y * w + x] = tmp[ym * w + x] * k1 + tmp[y * w + x] * k0 + tmp[yp * w + x] * k1;
+    }
+  }
+  return out;
+}
+
+/**
+ * Conservative Richardson-Lucy deconvolution (capped at 1-4 iterations) on
+ * luminance, with local min/max ringing clamp so soft printed strokes recover
+ * edge definition without double edges, black ringing, or amplified noise.
+ */
+export function richardsonLucyDeblurImage(
+  image: PixelImage,
+  strength: number,
+  iterations = 3,
+): PixelImage {
+  assertValidImage(image);
+  const s = clamp(strength, 0, 100) / 100;
+  const iters = Math.max(1, Math.min(4, Math.round(iterations)));
+  if (s === 0 || image.width < 8 || image.height < 8) {
+    return {
+      data: new Uint8ClampedArray(image.data),
+      width: image.width,
+      height: image.height,
+    };
+  }
+
+  const w = image.width;
+  const h = image.height;
+  const n = w * h;
+  const orig = new Float32Array(n);
+  for (let p = 0, i = 0; p < n; p++, i += 4) {
+    orig[p] = Math.max(1, 0.299 * image.data[i] + 0.587 * image.data[i + 1] + 0.114 * image.data[i + 2]);
+  }
+
+  // Mild Gaussian-like 3x3 separable PSF [0.22, 0.56, 0.22].
+  const k0 = 0.56;
+  const k1 = 0.22;
+  let est = Float32Array.from(orig);
+  const ratio = new Float32Array(n);
+
+  for (let it = 0; it < iters; it++) {
+    const conv = convolveSeparable3x3(est, w, h, k0, k1);
+    for (let p = 0; p < n; p++) {
+      ratio[p] = orig[p] / Math.max(1, conv[p]);
+    }
+    const corr = convolveSeparable3x3(ratio, w, h, k0, k1);
+    for (let p = 0; p < n; p++) {
+      est[p] = clamp(est[p] * corr[p], 0, 255);
+    }
+  }
+
+  // Tight ringing clamp + edge-aware blend.
+  const out = new Uint8ClampedArray(image.data.length);
+  for (let y = 0; y < h; y++) {
+    const ym = y > 0 ? y - 1 : 0;
+    const yp = y < h - 1 ? y + 1 : h - 1;
+    for (let x = 0; x < w; x++) {
+      const xm = x > 0 ? x - 1 : 0;
+      const xp = x < w - 1 ? x + 1 : w - 1;
+      let minL = 255;
+      let maxL = 0;
+      for (let yy = ym; yy <= yp; yy++) {
+        for (let xx = xm; xx <= xp; xx++) {
+          const v = orig[yy * w + xx];
+          if (v < minL) minL = v;
+          if (v > maxL) maxL = v;
+        }
+      }
+      const p = y * w + x;
+      const margin = Math.min(12, (maxL - minL) * 0.14);
+      const clampedL = clamp(est[p], Math.max(0, minL - margin), Math.min(255, maxL + margin));
+      const newL = orig[p] * (1 - s) + clampedL * s;
+      const delta = newL - orig[p];
+      const off = p * 4;
+      out[off] = clamp(Math.round(image.data[off] + delta), 0, 255);
+      out[off + 1] = clamp(Math.round(image.data[off + 1] + delta), 0, 255);
+      out[off + 2] = clamp(Math.round(image.data[off + 2] + delta), 0, 255);
+      out[off + 3] = image.data[off + 3];
+    }
+  }
+
+  return { data: out, width: w, height: h };
 }

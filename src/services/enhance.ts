@@ -15,7 +15,12 @@
  * shadows/text get more legible, but lost detail is not invented.
  */
 
-import { estimateDocumentBlur, wienerDeblurImage } from './deblur';
+import {
+  estimateDocumentBlur,
+  richardsonLucyDeblurImage,
+  wienerDeblurImage,
+  type BlurAnalysis,
+} from './deblur';
 
 export interface PixelImage {
   /** RGBA, row-major, length === width * height * 4. */
@@ -518,15 +523,16 @@ export function estimateIllumination(image: PixelImage): Float32Array {
 }
 
 /**
- * Conservative illumination normalization: removes shadows and uneven
- * lighting gradients while preserving original stroke thickness, anti-aliased
- * glyph edges, and dark ink contrast without clipping or thinning strokes.
+ * Engine A — Advanced Shadow Removal: estimates two-scale paper illumination
+ * (edge-aware closing + broad smooth shading) for R, G and B, removes right
+ * and bottom shadows and uneven lighting towards natural white paper without
+ * clipping dark ink, breaking thin strokes, or creating white halos.
  */
 export function removeShadows(image: PixelImage, strength: number): PixelImage {
   assertValidImage(image);
   const s = clamp(strength, 0, 100) / 100;
   if (s === 0) return { data: new Uint8ClampedArray(image.data), width: image.width, height: image.height };
-  const effectiveS = Math.min(1, s * 1.15);
+  const effectiveS = Math.min(1, s * 1.45);
   const floats = toFloat(image);
   const n = image.width * image.height;
 
@@ -546,13 +552,13 @@ export function removeShadows(image: PixelImage, strength: number): PixelImage {
       hist[bin]++;
     }
     meanBg /= Math.max(1, n);
-    const litBg = percentile(hist, n, 0.85);
-    const targetBg = Math.min(244, meanBg + effectiveS * 0.85 * Math.max(0, litBg - meanBg));
+    const litBg = percentile(hist, n, 0.88);
+    const targetBg = Math.min(246, meanBg + effectiveS * 0.94 * Math.max(0, litBg - meanBg));
 
     for (let p = 0, i = c; p < n; p++, i += 4) {
       const b = Math.max(bg[p], 12);
       let factor = targetBg / b;
-      factor = factor < 0.65 ? 0.65 : factor > 2.6 ? 2.6 : factor;
+      factor = factor < 0.65 ? 0.65 : factor > 2.8 ? 2.8 : factor;
       const f = 1 - effectiveS + effectiveS * factor;
       out[i] = ch[p] * f;
     }
@@ -705,7 +711,7 @@ export function sharpenImage(image: PixelImage, strength: number): PixelImage {
         Math.abs(floats[i + 1] - blurred[i + 1]),
         Math.abs(floats[i + 2] - blurred[i + 2]),
       );
-      const gain = diffMax < 3 ? 0 : amount;
+      const gain = diffMax < 6 ? 0 : amount;
       let r = floats[i] + gain * (floats[i] - blurred[i]);
       let g = floats[i + 1] + gain * (floats[i + 1] - blurred[i + 1]);
       let b = floats[i + 2] + gain * (floats[i + 2] - blurred[i + 2]);
@@ -957,12 +963,14 @@ export interface QualityEvaluation {
   edgePreservation: number;
   noiseRatio: number;
   overshootRatio: number;
+  backgroundUniformity: number;
+  clippingRate: number;
   reason?: string;
 }
 
 /**
- * Compare a processed document against the original to verify text edges
- * and fine details were not broken, over-sharpened, clipped, or drowned in noise.
+ * Compare a processed document against the original to verify text edges,
+ * background uniformity, clipping, noise amplification, and fine details.
  */
 export function evaluateRestorationQuality(
   original: PixelImage,
@@ -971,12 +979,28 @@ export function evaluateRestorationQuality(
   assertValidImage(original);
   assertValidImage(processed);
   if (original.width !== processed.width || original.height !== processed.height) {
-    return { passed: true, score: 1, edgePreservation: 1, noiseRatio: 1, overshootRatio: 1 };
+    return {
+      passed: true,
+      score: 1,
+      edgePreservation: 1,
+      noiseRatio: 1,
+      overshootRatio: 1,
+      backgroundUniformity: 1,
+      clippingRate: 0,
+    };
   }
   const w = original.width;
   const h = original.height;
   if (w < 16 || h < 16) {
-    return { passed: true, score: 1, edgePreservation: 1, noiseRatio: 1, overshootRatio: 1 };
+    return {
+      passed: true,
+      score: 1,
+      edgePreservation: 1,
+      noiseRatio: 1,
+      overshootRatio: 1,
+      backgroundUniformity: 1,
+      clippingRate: 0,
+    };
   }
 
   const n = w * h;
@@ -991,8 +1015,11 @@ export function evaluateRestorationQuality(
   let keptEdges = 0;
   let origLapEdgeSum = 0;
   let procLapEdgeSum = 0;
+  let clippedEdgePixels = 0;
   let flatOrigLap = 0;
   let flatProcLap = 0;
+  let flatProcSum = 0;
+  let flatProcSqSum = 0;
   let flatCount = 0;
 
   const step = Math.max(1, Math.floor(Math.min(w, h) / 360));
@@ -1019,9 +1046,12 @@ export function evaluateRestorationQuality(
         }
         origLapEdgeSum += lapO;
         procLapEdgeSum += lapP;
+        if (lumP[p] <= 1 || lumP[p] >= 254) clippedEdgePixels++;
       } else if (gO < 6) {
         flatOrigLap += lapO;
         flatProcLap += lapP;
+        flatProcSum += lumP[p];
+        flatProcSqSum += lumP[p] * lumP[p];
         flatCount++;
       }
     }
@@ -1036,6 +1066,10 @@ export function evaluateRestorationQuality(
     origEdges > 10 && origLapEdgeSum > origEdges
       ? procLapEdgeSum / origLapEdgeSum
       : 1;
+  const flatMean = flatCount > 0 ? flatProcSum / flatCount : 200;
+  const flatStd = flatCount > 0 ? Math.sqrt(Math.max(0, flatProcSqSum / flatCount - flatMean * flatMean)) : 0;
+  const backgroundUniformity = clamp(1 - flatStd / 60, 0, 1);
+  const clippingRate = origEdges > 10 ? clippedEdgePixels / origEdges : 0;
 
   let reason: string | undefined;
   if (edgePreservation < 0.62) reason = 'broken-or-lost-text-edges';
@@ -1044,11 +1078,22 @@ export function evaluateRestorationQuality(
 
   const passed = reason == null;
   const score =
-    edgePreservation * 0.6 +
-    clamp(1 - Math.max(0, noiseRatio - 1.2) * 0.25, 0, 1) * 0.2 +
-    clamp(1 - Math.max(0, overshootRatio - 1.5) * 0.2, 0, 1) * 0.2;
+    edgePreservation * 0.48 +
+    backgroundUniformity * 0.16 +
+    clamp(1 - Math.max(0, noiseRatio - 1.15) * 0.3, 0, 1) * 0.18 +
+    clamp(1 - Math.max(0, overshootRatio - 1.45) * 0.22, 0, 1) * 0.12 +
+    clamp(1 - clippingRate * 0.6, 0, 1) * 0.06;
 
-  return { passed, score, edgePreservation, noiseRatio, overshootRatio, reason };
+  return {
+    passed,
+    score,
+    edgePreservation,
+    noiseRatio,
+    overshootRatio,
+    backgroundUniformity,
+    clippingRate,
+    reason,
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1064,11 +1109,54 @@ function report(onProgress: EnhanceProgress | undefined, stage: string, fraction
   }
 }
 
+function selectBestTextCandidate(
+  original: PixelImage,
+  preSharpen: PixelImage,
+  sharpenStrength: number,
+  analysis: DocumentRegionAnalysis,
+): PixelImage {
+  if (sharpenStrength <= 0) return preSharpen;
+  if (Math.min(preSharpen.width, preSharpen.height) < 48) {
+    return sharpenImage(preSharpen, sharpenStrength);
+  }
+
+  const candidates: PixelImage[] = [sharpenImage(preSharpen, sharpenStrength)];
+  if (analysis.isBlurry) {
+    candidates.push(richardsonLucyDeblurImage(preSharpen, Math.round(sharpenStrength * 0.65), 3));
+    candidates.push(
+      wienerDeblurImage(preSharpen, Math.round(sharpenStrength * 0.35), false),
+    );
+  } else {
+    candidates.push(sharpenImage(preSharpen, Math.round(sharpenStrength * 0.45)));
+  }
+
+  let best = candidates[0];
+  let bestScore = evaluateRestorationQuality(original, best).score;
+  for (let i = 1; i < candidates.length; i++) {
+    const q = evaluateRestorationQuality(original, candidates[i]);
+    if (q.passed && q.score > bestScore) {
+      best = candidates[i];
+      bestScore = q.score;
+    }
+  }
+  return best;
+}
+
+export interface SmartCleanStageSnapshot {
+  original: PixelImage;
+  shadowCorrected: PixelImage;
+  textEnhanced: PixelImage;
+  final: PixelImage;
+  blurAnalysis: BlurAnalysis;
+  quality: QualityEvaluation;
+}
+
 function runPipelineStages(
   image: PixelImage,
   s: EnhanceSettings,
   analysis: DocumentRegionAnalysis,
   onProgress?: EnhanceProgress,
+  capture?: { shadowCorrected?: PixelImage; textEnhanced?: PixelImage },
 ): PixelImage {
   let current: PixelImage = {
     data: new Uint8ClampedArray(image.data),
@@ -1083,6 +1171,7 @@ function runPipelineStages(
   report(onProgress, 'shadow', 0.35);
 
   current = autoLevels(current, s.mode, s.brightness);
+  if (capture) capture.shadowCorrected = current;
   report(onProgress, 'levels', 0.5);
 
   // Do not stack clarity + sharpening aggressively; scale clarity down when sharpening is high.
@@ -1090,7 +1179,8 @@ function runPipelineStages(
   current = applyClarity(current, effectiveClarity);
   report(onProgress, 'clarity', 0.65);
 
-  current = sharpenImage(current, s.sharpen);
+  current = selectBestTextCandidate(image, current, s.sharpen, analysis);
+  if (capture) capture.textEnhanced = current;
   report(onProgress, 'sharpen', 0.8);
 
   if (s.blackAndWhite) {
@@ -1115,6 +1205,63 @@ function runPipelineStages(
     current = toGrayscale(current);
   }
   return current;
+}
+
+/**
+ * Diagnostic helper returning intermediate stage images (original,
+ * shadow-corrected, text-enhanced, final) and quality metrics.
+ */
+export function inspectSmartCleanPipeline(
+  image: PixelImage,
+  settings: Partial<EnhanceSettings> = PRESETS['auto-clean'],
+): SmartCleanStageSnapshot {
+  assertValidImage(image);
+  const s = clampSettings(settings);
+  const analysis = analyzeDocumentRegions(image);
+  const blurAnalysis = estimateDocumentBlur(image);
+  if (s.mode === 'original') {
+    const copy: PixelImage = {
+      data: new Uint8ClampedArray(image.data),
+      width: image.width,
+      height: image.height,
+    };
+    return {
+      original: image,
+      shadowCorrected: copy,
+      textEnhanced: copy,
+      final: copy,
+      blurAnalysis,
+      quality: evaluateRestorationQuality(image, copy),
+    };
+  }
+  const capture: { shadowCorrected?: PixelImage; textEnhanced?: PixelImage } = {};
+  let final = runPipelineStages(image, s, analysis, undefined, capture);
+  let quality = evaluateRestorationQuality(image, final);
+  if (Math.min(image.width, image.height) >= 48 && !quality.passed) {
+    const safer: EnhanceSettings = {
+      ...s,
+      shadowRemoval: Math.round(s.shadowRemoval * 0.7),
+      sharpen: Math.round(s.sharpen * 0.4),
+      clarity: Math.round(s.clarity * 0.4),
+      denoise: Math.round(s.denoise * 0.5),
+      blackAndWhite: quality.reason === 'broken-or-lost-text-edges' ? false : s.blackAndWhite,
+      grayscale: quality.reason === 'broken-or-lost-text-edges' && s.blackAndWhite ? true : s.grayscale,
+    };
+    const retry = runPipelineStages(image, safer, analysis, undefined, capture);
+    const retryQuality = evaluateRestorationQuality(image, retry);
+    if (retryQuality.score > quality.score) {
+      final = retry;
+      quality = retryQuality;
+    }
+  }
+  return {
+    original: image,
+    shadowCorrected: capture.shadowCorrected ?? final,
+    textEnhanced: capture.textEnhanced ?? final,
+    final,
+    blurAnalysis,
+    quality,
+  };
 }
 
 /**

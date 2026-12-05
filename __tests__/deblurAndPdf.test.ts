@@ -3,7 +3,12 @@
  * (src/services/deblur.ts), and offline PDF export (src/services/pdfExport.ts).
  */
 
-import { upscaleDocumentSuperRes, wienerDeblurImage } from '../src/services/deblur';
+import {
+  estimateDocumentBlur,
+  richardsonLucyDeblurImage,
+  upscaleDocumentSuperRes,
+  wienerDeblurImage,
+} from '../src/services/deblur';
 import type { PixelImage } from '../src/services/enhance';
 import { buildPdfFromJpeg } from '../src/services/pdfExport';
 
@@ -51,6 +56,37 @@ describe('deblur and super-resolution', () => {
     const out = upscaleDocumentSuperRes({ data, width: 300, height: 400 }, 1600);
     expect(out.width).toBe(600);
     expect(out.height).toBe(800);
+  });
+
+  it('estimateDocumentBlur classifies sharp vs blurred images and richardsonLucyDeblurImage sharpens safely', () => {
+    const width = 48;
+    const height = 48;
+    const sharpData = new Uint8ClampedArray(width * height * 4);
+    const blurData = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        const sv = x < 24 ? 50 : 225;
+        sharpData[i] = sv;
+        sharpData[i + 1] = sv;
+        sharpData[i + 2] = sv;
+        sharpData[i + 3] = 255;
+
+        const t = Math.max(0, Math.min(1, (x - 21) / 6));
+        const bv = Math.round(50 + t * 175);
+        blurData[i] = bv;
+        blurData[i + 1] = bv;
+        blurData[i + 2] = bv;
+        blurData[i + 3] = 255;
+      }
+    }
+    const sharpEval = estimateDocumentBlur({ data: sharpData, width, height });
+    const blurEval = estimateDocumentBlur({ data: blurData, width, height });
+    expect(sharpEval.isBlurry).toBe(false);
+    expect(blurEval.isBlurry).toBe(true);
+
+    const rlOut = richardsonLucyDeblurImage({ data: blurData, width, height }, 80, 3);
+    expect(edgeContrast(rlOut)).toBeGreaterThanOrEqual(edgeContrast({ data: blurData, width, height }));
   });
 });
 
