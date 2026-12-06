@@ -68,7 +68,12 @@ export default function SettingsScreen(): React.JSX.Element {
   return (
     <ScrollView
       style={[styles.root, { backgroundColor: colors.background }]}
-      contentContainerStyle={{ padding: spacing?.md ?? 16 }}>
+      contentContainerStyle={{
+        padding: spacing?.md ?? 16,
+        maxWidth: 640,
+        width: '100%',
+        alignSelf: 'center',
+      }}>
       <Text style={[styles.section, { color: colors.text }]}>Output quality</Text>
       <View style={styles.chips}>
         {QUALITY_OPTIONS.map((q) => (

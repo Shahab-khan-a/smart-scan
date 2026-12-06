@@ -27,7 +27,17 @@ export default function EmptyState({
   const { colors, radius, spacing, typography } = useTheme();
 
   return (
-    <View style={[styles.container, { padding: spacing.xl }]}>
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.outline,
+          borderRadius: radius.lg,
+          borderWidth: 1,
+          padding: spacing.lg,
+        },
+      ]}>
       <View
         style={[
           styles.iconCircle,
@@ -36,7 +46,7 @@ export default function EmptyState({
             borderRadius: radius.full,
           },
         ]}>
-        <Ionicons name={icon} size={36} color={colors.onPrimaryContainer} />
+        <Ionicons name={icon} size={30} color={colors.primary} />
       </View>
       <Text
         style={[
@@ -72,8 +82,8 @@ const styles = StyleSheet.create({
   },
   iconCircle: {
     alignItems: 'center',
-    height: 88,
+    height: 64,
     justifyContent: 'center',
-    width: 88,
+    width: 64,
   },
 });

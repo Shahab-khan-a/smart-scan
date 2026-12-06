@@ -4,9 +4,7 @@ import { useColorScheme } from 'react-native';
 import { SettingsContext } from './store/AppContext';
 
 /**
- * Material 3 theme for Clean Scan – Image Scanner & Cleaner.
- * Clean, minimal, no gradients. Teal/green accent: light primary #0F766E,
- * dark primary #2DD4BF. Deliberately NOT the PDF app's blue.
+ * Modern Cobalt Indigo & Midnight Slate theme for Clean Scan.
  */
 
 export interface ThemeColors {
@@ -34,49 +32,49 @@ export interface ThemeColors {
 }
 
 export const lightColors: ThemeColors = {
-  primary: '#0F766E',
+  primary: '#4F46E5',
   onPrimary: '#FFFFFF',
-  primaryContainer: '#CCFBF1',
-  onPrimaryContainer: '#042F2E',
-  secondary: '#059669',
-  secondaryContainer: '#D1FAE5',
-  onSurface: '#1C2B2A',
-  onSurfaceVariant: '#5F6F6D',
-  onBackground: '#1C2B2A',
-  outline: '#D3DEDD',
-  errorContainer: '#FCE8E6',
-  background: '#F7FAF9',
+  primaryContainer: '#E0E7FF',
+  onPrimaryContainer: '#1E1B4B',
+  secondary: '#0EA5E9',
+  secondaryContainer: '#E0F2FE',
+  onSurface: '#0F172A',
+  onSurfaceVariant: '#64748B',
+  onBackground: '#0F172A',
+  outline: '#E2E8F0',
+  errorContainer: '#FEE2E2',
+  background: '#F6F8FC',
   surface: '#FFFFFF',
-  surfaceVariant: '#EDF2F1',
-  text: '#1C2B2A',
-  textSecondary: '#5F6F6D',
-  border: '#D3DEDD',
-  error: '#B3261E',
-  success: '#0F766E',
-  warning: '#E37400',
+  surfaceVariant: '#EEF2F8',
+  text: '#0F172A',
+  textSecondary: '#64748B',
+  border: '#E2E8F0',
+  error: '#DC2626',
+  success: '#10B981',
+  warning: '#D97706',
 };
 
 export const darkColors: ThemeColors = {
-  primary: '#2DD4BF',
-  onPrimary: '#042F2E',
-  primaryContainer: '#134E4A',
-  onPrimaryContainer: '#CCFBF1',
-  secondary: '#34D399',
-  secondaryContainer: '#064E3B',
-  onSurface: '#E6F0EE',
-  onSurfaceVariant: '#9AA8A6',
-  onBackground: '#E6F0EE',
-  outline: '#3A4A48',
-  errorContainer: '#5C2B29',
-  background: '#0F1A19',
-  surface: '#1A2B29',
-  surfaceVariant: '#243936',
-  text: '#E6F0EE',
-  textSecondary: '#9AA8A6',
-  border: '#3A4A48',
-  error: '#F2B8B5',
-  success: '#2DD4BF',
-  warning: '#FDD663',
+  primary: '#6366F1',
+  onPrimary: '#FFFFFF',
+  primaryContainer: '#1E2749',
+  onPrimaryContainer: '#C7D2FE',
+  secondary: '#38BDF8',
+  secondaryContainer: '#0C2D48',
+  onSurface: '#F1F5F9',
+  onSurfaceVariant: '#94A3B8',
+  onBackground: '#F1F5F9',
+  outline: '#24314D',
+  errorContainer: '#4C1D24',
+  background: '#0B1120',
+  surface: '#131C31',
+  surfaceVariant: '#1C2742',
+  text: '#F1F5F9',
+  textSecondary: '#94A3B8',
+  border: '#24314D',
+  error: '#F87171',
+  success: '#34D399',
+  warning: '#FBBF24',
 };
 
 export const spacing = {

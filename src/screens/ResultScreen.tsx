@@ -193,7 +193,12 @@ export default function ResultScreen({ route, navigation }: ResultScreenProps): 
   return (
     <ScrollView
       style={[styles.root, { backgroundColor: colors.background }]}
-      contentContainerStyle={{ padding: spacing?.md ?? 16 }}>
+      contentContainerStyle={{
+        padding: spacing?.md ?? 16,
+        maxWidth: 640,
+        width: '100%',
+        alignSelf: 'center',
+      }}>
       <ImageCompare beforeUri={originalUri} afterUri={uri} width={width} height={height} />
 
       <View style={[styles.card, { backgroundColor: colors.surface, marginTop: spacing.lg }]}>

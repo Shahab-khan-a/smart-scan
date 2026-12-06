@@ -33,22 +33,27 @@ export default function PrimaryButton({
   disabled = false,
   loading = false,
 }: PrimaryButtonProps): React.JSX.Element {
-  const { colors, radius, spacing, typography } = useTheme();
+  const { colors, radius, shadows, spacing, typography } = useTheme();
   const isDisabled = disabled || loading;
 
   const backgroundColor =
     variant === 'primary'
       ? colors.primary
       : variant === 'secondary'
-        ? colors.primaryContainer
+        ? colors.surface
         : 'transparent';
   const textColor =
     variant === 'primary'
       ? colors.onPrimary
       : variant === 'secondary'
-        ? colors.onPrimaryContainer
+        ? colors.text
         : colors.primary;
-  const borderColor = variant === 'outline' ? colors.primary : 'transparent';
+  const borderColor =
+    variant === 'outline'
+      ? colors.primary
+      : variant === 'secondary'
+        ? colors.outline
+        : 'transparent';
 
   return (
     <Pressable
@@ -59,13 +64,14 @@ export default function PrimaryButton({
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       style={({ pressed }) => [
         styles.button,
+        variant === 'primary' ? shadows.small : null,
         {
           backgroundColor,
           borderColor,
-          borderRadius: radius.full,
+          borderRadius: radius.lg,
           paddingHorizontal: spacing.lg,
           paddingVertical: spacing.md,
-          opacity: isDisabled ? 0.55 : pressed ? 0.85 : 1,
+          opacity: isDisabled ? 0.55 : pressed ? 0.86 : 1,
         },
       ]}>
       {loading ? (

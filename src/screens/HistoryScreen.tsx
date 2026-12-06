@@ -66,7 +66,12 @@ export default function HistoryScreen({ navigation }: HistoryScreenProps): React
       <FlatList
         data={history}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{ padding: spacing?.md ?? 16 }}
+        contentContainerStyle={{
+          padding: spacing?.md ?? 16,
+          maxWidth: 640,
+          width: '100%',
+          alignSelf: 'center',
+        }}
         ListHeaderComponent={
           history.length > 0 ? (
             <View style={styles.headerRow}>

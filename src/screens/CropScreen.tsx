@@ -335,7 +335,12 @@ export default function CropScreen({ route, navigation }: CropScreenProps): Reac
   return (
     <ScrollView
       style={[styles.root, { backgroundColor: colors.background }]}
-      contentContainerStyle={{ padding: spacing?.md ?? 16 }}>
+      contentContainerStyle={{
+        padding: spacing?.md ?? 16,
+        maxWidth: 640,
+        width: '100%',
+        alignSelf: 'center',
+      }}>
       <View
         style={[styles.frame, { backgroundColor: colors.surfaceVariant, borderRadius: 16 }]}
         onLayout={(e) => setFrameLayout(e.nativeEvent.layout)}>

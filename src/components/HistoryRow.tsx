@@ -29,6 +29,8 @@ export default function HistoryRow({
         styles.row,
         {
           backgroundColor: colors.surface,
+          borderColor: colors.outline,
+          borderWidth: 1,
           borderRadius: radius.lg,
           marginBottom: spacing.sm,
         },

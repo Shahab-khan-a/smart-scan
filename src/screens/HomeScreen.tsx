@@ -1,27 +1,31 @@
-// HomeScreen — dashboard: big Scan / Gallery actions, How it works card,
-// Recent cleaned images (from history), History / Settings shortcuts.
+// HomeScreen — clean, centered dashboard: brand header, 2-up Scan & Upload
+// action cards, compact 3-step pipeline strip, and recent cleaned scans.
 import React from 'react';
 import {
-  FlatList, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  FlatList,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 
 import { useTheme } from '../theme';
 import { useHistory } from '../store/AppContext';
-import PrimaryButton from '../components/PrimaryButton';
-import SecondaryButton from '../components/SecondaryButton';
 import EmptyState from '../components/EmptyState';
 import HistoryRow from '../components/HistoryRow';
 import { toAppError } from '../services/errors';
 import { showAlert } from '../utils/alert';
 import type { HomeScreenProps } from '../navigation/types';
 
-const HOW_IT_WORKS = [
-  { icon: 'camera' as const, text: 'Scan with your camera or pick a photo from the gallery.' },
-  { icon: 'crop' as const, text: 'Crop, rotate and straighten the image.' },
-  { icon: 'sparkles' as const, text: 'Clean it — shadows and blur removed, on your phone.' },
-  { icon: 'share-social' as const, text: 'Save it to your gallery or share it anywhere.' },
+const WORKFLOW_PILLS = [
+  { icon: 'crop-outline' as const, label: 'Auto-crop' },
+  { icon: 'sunny-outline' as const, label: 'Remove shadows' },
+  { icon: 'document-text-outline' as const, label: 'Export PDF' },
 ];
 
 /** Pick an image from the gallery. Returns its uri/dimensions, or null when
@@ -62,7 +66,7 @@ export async function pickImageFromGallery(): Promise<PickedImage | null> {
 }
 
 export default function HomeScreen({ navigation }: HomeScreenProps): React.JSX.Element {
-  const { colors, spacing, typography } = useTheme();
+  const { colors, radius, shadows, spacing, typography } = useTheme();
   const { history, removeHistory } = useHistory();
   const recent = history.slice(0, 5);
 
@@ -86,81 +90,147 @@ export default function HomeScreen({ navigation }: HomeScreenProps): React.JSX.E
   return (
     <ScrollView
       style={[styles.root, { backgroundColor: colors.background }]}
-      contentContainerStyle={{ padding: spacing?.md ?? 16 }}>
+      contentContainerStyle={[styles.scrollContent, { padding: spacing.md }]}>
+      {/* Top Brand Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={[styles.greeting, { color: colors.onSurfaceVariant }]}>
-            Image Scanner &amp; Cleaner
-          </Text>
-          <Text style={[styles.title, { color: colors.onBackground }]}>Clean Scan</Text>
+        <View style={styles.brandLeft}>
+          <View style={[styles.brandBadge, { backgroundColor: colors.primary, borderRadius: radius.md }]}>
+            <Ionicons name="scan" size={22} color={colors.onPrimary} />
+          </View>
+          <View>
+            <Text style={[styles.title, { color: colors.text }]}>Clean Scan</Text>
+            <View style={styles.privacyTag}>
+              <Ionicons name="shield-checkmark" size={12} color={colors.success} />
+              <Text style={[typography.caption, { color: colors.textSecondary, marginLeft: 4 }]}>
+                100% On-Device · Private
+              </Text>
+            </View>
+          </View>
         </View>
         <View style={styles.headerBtns}>
           <TouchableOpacity
             onPress={() => navigation.navigate('History')}
-            style={[styles.iconBtn, { backgroundColor: colors.surfaceVariant }]}
+            style={[
+              styles.iconBtn,
+              { backgroundColor: colors.surface, borderColor: colors.outline, borderWidth: 1 },
+            ]}
             accessibilityRole="button"
             accessibilityLabel="History">
-            <Ionicons name="time-outline" size={20} color={colors.onSurfaceVariant} />
+            <Ionicons name="time-outline" size={20} color={colors.text} />
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => navigation.navigate('Settings')}
-            style={[styles.iconBtn, { backgroundColor: colors.surfaceVariant }]}
+            style={[
+              styles.iconBtn,
+              { backgroundColor: colors.surface, borderColor: colors.outline, borderWidth: 1 },
+            ]}
             accessibilityRole="button"
             accessibilityLabel="Settings">
-            <Ionicons name="settings-outline" size={20} color={colors.onSurfaceVariant} />
+            <Ionicons name="settings-outline" size={20} color={colors.text} />
           </TouchableOpacity>
         </View>
       </View>
 
-      <View style={{ marginBottom: spacing.sm }}>
-        <PrimaryButton
-          title="Scan with Camera"
-          icon="camera"
+      {/* Primary 2-Up Quick Action Cards */}
+      <View style={styles.actionGrid}>
+        <Pressable
           onPress={() => navigation.navigate('Scan')}
-        />
-      </View>
-      <SecondaryButton
-        title="Choose from Gallery"
-        icon="images"
-        onPress={async () => {
-          const picked = await pickImageFromGallery();
-          if (picked) navigation.navigate('Crop', picked);
-        }}
-      />
+          accessibilityRole="button"
+          accessibilityLabel="Scan with Camera"
+          style={({ pressed }) => [
+            styles.actionCard,
+            shadows.medium,
+            {
+              backgroundColor: colors.primary,
+              borderRadius: radius.lg,
+              opacity: pressed ? 0.88 : 1,
+            },
+          ]}>
+          <View style={[styles.actionIconWrap, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
+            <Ionicons name="camera" size={24} color={colors.onPrimary} />
+          </View>
+          <Text style={[typography.subtitle, { color: colors.onPrimary, marginTop: 12 }]}>
+            Scan Camera
+          </Text>
+          <Text style={[typography.caption, { color: 'rgba(255,255,255,0.82)', marginTop: 2 }]}>
+            Capture document
+          </Text>
+        </Pressable>
 
-      <View style={[styles.card, { backgroundColor: colors.surface, marginTop: spacing.lg }]}>
-        <Text style={[typography.subtitle, { color: colors.text }]}>How it works</Text>
-        {HOW_IT_WORKS.map((step, i) => (
-          <View key={step.text} style={styles.step}>
-            <View style={[styles.stepIcon, { backgroundColor: colors.primaryContainer }]}>
-              <Ionicons name={step.icon} size={18} color={colors.onPrimaryContainer} />
-            </View>
-            <Text style={[typography.bodySmall, { color: colors.text, flex: 1 }]}>
-              {i + 1}. {step.text}
+        <Pressable
+          onPress={async () => {
+            const picked = await pickImageFromGallery();
+            if (picked) navigation.navigate('Crop', picked);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Choose from Gallery"
+          style={({ pressed }) => [
+            styles.actionCard,
+            shadows.small,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.outline,
+              borderRadius: radius.lg,
+              borderWidth: 1,
+              opacity: pressed ? 0.85 : 1,
+            },
+          ]}>
+          <View style={[styles.actionIconWrap, { backgroundColor: colors.primaryContainer }]}>
+            <Ionicons name="images" size={24} color={colors.primary} />
+          </View>
+          <Text style={[typography.subtitle, { color: colors.text, marginTop: 12 }]}>
+            Upload Photo
+          </Text>
+          <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}>
+            Gallery or files
+          </Text>
+        </Pressable>
+      </View>
+
+      {/* Compact Pipeline Feature Strip */}
+      <View
+        style={[
+          styles.stripCard,
+          {
+            backgroundColor: colors.surface,
+            borderColor: colors.outline,
+            borderRadius: radius.lg,
+            borderWidth: 1,
+          },
+        ]}>
+        {WORKFLOW_PILLS.map((pill, idx) => (
+          <View key={pill.label} style={styles.stripItem}>
+            <Ionicons name={pill.icon} size={16} color={colors.primary} />
+            <Text style={[typography.caption, { color: colors.text, fontWeight: '600', marginLeft: 5 }]}>
+              {pill.label}
             </Text>
+            {idx < WORKFLOW_PILLS.length - 1 ? (
+              <Ionicons
+                name="chevron-forward"
+                size={13}
+                color={colors.textSecondary}
+                style={{ marginLeft: 6 }}
+              />
+            ) : null}
           </View>
         ))}
-        <Text style={[typography.caption, { color: colors.textSecondary, marginTop: spacing.sm }]}>
-          Everything runs on your phone — your photo is never uploaded. Heavy blur
-          can&apos;t be fully recovered, but shadows and softness get much better.
-        </Text>
       </View>
 
+      {/* Recent Scans */}
       <View style={styles.sectionRow}>
-        <Text style={[styles.section, { color: colors.onBackground }]}>Recent</Text>
+        <Text style={[styles.section, { color: colors.text }]}>Recent Scans</Text>
         {recent.length > 0 ? (
           <TouchableOpacity onPress={() => navigation.navigate('History')}>
             <Text style={{ color: colors.primary, fontWeight: '600' }}>See all</Text>
           </TouchableOpacity>
         ) : null}
       </View>
+
       {recent.length === 0 ? (
         <EmptyState
-          icon="images"
-          title="No cleaned images yet"
-          message="Scan or pick your first photo and it will appear here."
-          actionLabel="Scan with Camera"
-          onActionPress={() => navigation.navigate('Scan')}
+          icon="document-text-outline"
+          title="No scans yet"
+          message="Scan a document or upload a photo above — shadows are removed and text stays sharp."
         />
       ) : (
         <FlatList
@@ -190,16 +260,40 @@ export default function HomeScreen({ navigation }: HomeScreenProps): React.JSX.E
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: 16,
+  actionCard: {
+    flex: 1,
+    minHeight: 124,
     padding: 16,
   },
-  greeting: { fontSize: 13 },
+  actionGrid: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 14,
+  },
+  actionIconWrap: {
+    alignItems: 'center',
+    borderRadius: 12,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
+  brandBadge: {
+    alignItems: 'center',
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
+  brandLeft: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+  },
   header: {
     alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    marginBottom: 20,
+    marginTop: 4,
   },
   headerBtns: { flexDirection: 'row', gap: 8 },
   iconBtn: {
@@ -209,20 +303,36 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 42,
   },
+  privacyTag: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    marginTop: 2,
+  },
   root: { flex: 1 },
-  section: { fontSize: 18, fontWeight: '700', marginBottom: 10, marginTop: 16 },
+  scrollContent: {
+    alignSelf: 'center',
+    maxWidth: 640,
+    paddingBottom: 32,
+    width: '100%',
+  },
+  section: { fontSize: 17, fontWeight: '700', marginBottom: 10, marginTop: 18 },
   sectionRow: {
     alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
-  step: { alignItems: 'center', flexDirection: 'row', gap: 12, marginTop: 12 },
-  stepIcon: {
+  stripCard: {
     alignItems: 'center',
-    borderRadius: 18,
-    height: 36,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
     justifyContent: 'center',
-    width: 36,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
   },
-  title: { fontSize: 26, fontWeight: '800', marginTop: 2 },
+  stripItem: {
+    alignItems: 'center',
+    flexDirection: 'row',
+  },
+  title: { fontSize: 22, fontWeight: '800', letterSpacing: -0.3 },
 });
