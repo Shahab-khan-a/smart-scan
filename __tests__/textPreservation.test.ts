@@ -248,4 +248,31 @@ describe('text-preserving document restoration suite (10 scenarios x 4 modes)', 
     expect(evalResult.passed).toBe(false);
     expect(evalResult.edgePreservation).toBeLessThan(0.5);
   });
+
+  it('11. Smart Clean whitens paper to clean white (#FFFFFF) while preserving dark text and colored signatures/logos', () => {
+    const doc = makeDoc(96, 80, (x, y) => {
+      // Shaded paper gradient with mild grain.
+      const noise = ((x * 17 + y * 31) % 9) - 4;
+      const shade = 195 + Math.round((x / 95) * 25) + noise;
+      // Neutral dark text bar.
+      if (y >= 18 && y <= 21 && x >= 16 && x <= 76) return [32, 32, 32];
+      // Blue pen signature curve.
+      if (y >= 46 && y <= 49 && x >= 22 && x <= 68) return [24, 92, 220];
+      // Red stamp square.
+      if (y >= 54 && y <= 62 && x >= 60 && x <= 74) return [210, 42, 42];
+      return [shade, shade - 3, shade - 6];
+    });
+
+    const out = applyEnhancement(doc, PRESETS['auto-clean']);
+    // Paper center whitens to near/pure #FFFFFF.
+    expect(lumaAt(out, 45, 34)).toBeGreaterThanOrEqual(248);
+    // Neutral dark text stays crisp dark.
+    expect(lumaAt(out, 40, 19)).toBeLessThan(85);
+    // Blue signature stays clearly blue (B >> R).
+    const sigIdx = (47 * 96 + 40) * 4;
+    expect(out.data[sigIdx + 2]).toBeGreaterThan(out.data[sigIdx] + 70);
+    // Red stamp stays clearly red (R >> B).
+    const stampIdx = (58 * 96 + 67) * 4;
+    expect(out.data[stampIdx]).toBeGreaterThan(out.data[stampIdx + 2] + 70);
+  });
 });

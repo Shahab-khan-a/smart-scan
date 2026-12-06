@@ -875,3 +875,203 @@ export function warpPerspective(
 
   return { data: out, width: outW, height: outH };
 }
+
+/* ------------------------------------------------------------------ */
+/* Automatic fine rotation / deskew for tilted document photos         */
+/* ------------------------------------------------------------------ */
+
+export interface SkewEstimate {
+  /** Clockwise/counter-clockwise rotation needed (deg in [-15, 15]) to level text lines. */
+  angleDeg: number;
+  /** Relative improvement in horizontal line alignment at `angleDeg` over 0 deg. */
+  confidence: number;
+}
+
+/**
+ * Estimate slight page skew angle (in [-15, 15] degrees) using horizontal
+ * projection profile energy of dark text/rule pixels. Useful when a camera
+ * photo crops tightly without visible outer desk borders for 4-corner warp.
+ */
+export function estimateDocumentSkewAngle(image: PixelImage): SkewEstimate {
+  assertValidImage(image);
+  const w0 = image.width;
+  const h0 = image.height;
+  if (Math.min(w0, h0) < 32) {
+    return { angleDeg: 0, confidence: 0 };
+  }
+
+  const maxWork = 220;
+  const scale = Math.min(1, maxWork / Math.max(w0, h0));
+  const w = Math.max(24, Math.round(w0 * scale));
+  const h = Math.max(24, Math.round(h0 * scale));
+  const lum = new Float32Array(w * h);
+  const src = image.data;
+
+  for (let y = 0; y < h; y++) {
+    const sy = Math.min(h0 - 1, Math.floor((y + 0.5) / scale));
+    for (let x = 0; x < w; x++) {
+      const sx = Math.min(w0 - 1, Math.floor((x + 0.5) / scale));
+      const i = (sy * w0 + sx) * 4;
+      lum[y * w + x] = 0.299 * src[i] + 0.587 * src[i + 1] + 0.114 * src[i + 2];
+    }
+  }
+
+  // Extract candidate ink pixels from local contrast inside the central 80% region.
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const ws: number[] = [];
+  const marginX = Math.max(2, Math.floor(w * 0.08));
+  const marginY = Math.max(2, Math.floor(h * 0.08));
+  const cx = (w - 1) * 0.5;
+  const cy = (h - 1) * 0.5;
+
+  for (let y = marginY; y < h - marginY; y++) {
+    for (let x = marginX; x < w - marginX; x++) {
+      const p = y * w + x;
+      const localAvg =
+        (lum[(y - 2) * w + x] + lum[(y + 2) * w + x] + lum[y * w + x - 2] + lum[y * w + x + 2]) * 0.25;
+      const drop = localAvg - lum[p];
+      if (drop >= 14) {
+        xs.push(x - cx);
+        ys.push(y - cy);
+        ws.push(Math.min(80, drop));
+      }
+    }
+  }
+
+  if (xs.length < 24) {
+    return { angleDeg: 0, confidence: 0 };
+  }
+
+  const binsLen = h + 64;
+  const binCenter = Math.floor(binsLen * 0.5);
+  const bins = new Float32Array(binsLen);
+
+  const scoreAngle = (deg: number): number => {
+    bins.fill(0);
+    const rad = (deg * Math.PI) / 180;
+    const sinA = Math.sin(rad);
+    const cosA = Math.cos(rad);
+    for (let i = 0; i < xs.length; i++) {
+      const ry = Math.round(xs[i] * sinA + ys[i] * cosA + binCenter);
+      if (ry >= 0 && ry < binsLen) {
+        bins[ry] += ws[i];
+      }
+    }
+    let energy = 0;
+    for (let r = 1; r < binsLen; r++) {
+      const diff = bins[r] - bins[r - 1];
+      energy += diff * diff;
+    }
+    return energy;
+  };
+
+  const zeroScore = scoreAngle(0);
+  let bestAngle = 0;
+  let bestScore = zeroScore;
+
+  // Coarse 1.0 deg scan over [-15, +15].
+  for (let deg = -15; deg <= 15; deg += 1) {
+    const sc = deg === 0 ? zeroScore : scoreAngle(deg);
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestAngle = deg;
+    }
+  }
+
+  // Fine 0.25 deg refinement around coarse peak.
+  const lo = Math.max(-15, bestAngle - 1);
+  const hi = Math.min(15, bestAngle + 1);
+  for (let deg = lo; deg <= hi + 1e-6; deg += 0.25) {
+    const rounded = Math.round(deg * 100) / 100;
+    const sc = scoreAngle(rounded);
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestAngle = rounded;
+    }
+  }
+
+  const confidence = bestScore > 0 ? clamp((bestScore - zeroScore) / bestScore, 0, 1) : 0;
+  if (Math.abs(bestAngle) < 0.7 || confidence < 0.08) {
+    return { angleDeg: 0, confidence: 0 };
+  }
+  return { angleDeg: bestAngle, confidence };
+}
+
+/**
+ * Rotate `image` by `angleDeg` around its center with bicubic interpolation,
+ * filling exposed edge triangles with the median border paper color.
+ */
+export function deskewImage(image: PixelImage, angleDeg: number): PixelImage {
+  assertValidImage(image);
+  if (Math.abs(angleDeg) < 0.35 || Math.min(image.width, image.height) < 16) {
+    return {
+      data: new Uint8ClampedArray(image.data),
+      width: image.width,
+      height: image.height,
+    };
+  }
+
+  const w = image.width;
+  const h = image.height;
+  const src = image.data;
+
+  // Sample border perimeter to avoid black corner wedges after rotation.
+  let sumR = 0;
+  let sumG = 0;
+  let sumB = 0;
+  let count = 0;
+  const stepX = Math.max(1, Math.floor(w / 32));
+  const stepY = Math.max(1, Math.floor(h / 32));
+  for (let x = 0; x < w; x += stepX) {
+    for (const y of [0, h - 1]) {
+      const i = (y * w + x) * 4;
+      sumR += src[i];
+      sumG += src[i + 1];
+      sumB += src[i + 2];
+      count++;
+    }
+  }
+  for (let y = 0; y < h; y += stepY) {
+    for (const x of [0, w - 1]) {
+      const i = (y * w + x) * 4;
+      sumR += src[i];
+      sumG += src[i + 1];
+      sumB += src[i + 2];
+      count++;
+    }
+  }
+  const fillR = count > 0 ? Math.round(sumR / count) : 255;
+  const fillG = count > 0 ? Math.round(sumG / count) : 255;
+  const fillB = count > 0 ? Math.round(sumB / count) : 255;
+
+  const rad = (-angleDeg * Math.PI) / 180;
+  const cosA = Math.cos(rad);
+  const sinA = Math.sin(rad);
+  const cx = (w - 1) * 0.5;
+  const cy = (h - 1) * 0.5;
+
+  const out = new Uint8ClampedArray(src.length);
+  for (let y = 0; y < h; y++) {
+    const dy = y - cy;
+    for (let x = 0; x < w; x++) {
+      const dx = x - cx;
+      const sx = dx * cosA - dy * sinA + cx;
+      const sy = dx * sinA + dy * cosA + cy;
+      const dst = (y * w + x) * 4;
+      if (sx < 0 || sx > w - 1 || sy < 0 || sy > h - 1) {
+        out[dst] = fillR;
+        out[dst + 1] = fillG;
+        out[dst + 2] = fillB;
+        out[dst + 3] = 255;
+      } else {
+        const [r, g, b] = sampleBicubicRGBA(src, w, h, sx, sy);
+        out[dst] = r;
+        out[dst + 1] = g;
+        out[dst + 2] = b;
+        out[dst + 3] = 255;
+      }
+    }
+  }
+  return { data: out, width: w, height: h };
+}

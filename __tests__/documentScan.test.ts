@@ -4,7 +4,9 @@
  */
 
 import {
+  deskewImage,
   detectDocumentCorners,
+  estimateDocumentSkewAngle,
   orderQuadCorners,
   warpPerspective,
 } from '../src/services/documentScan';
@@ -134,5 +136,51 @@ describe('documentScan', () => {
     const warped = warpPerspective(img, detected!.quad, 800);
     expect(warped.width).toBeGreaterThan(100);
     expect(warped.height).toBeGreaterThan(140);
+  });
+
+  it('estimates skew angle and levels a rotated text document via deskewImage', () => {
+    const width = 160;
+    const height = 160;
+    const data = new Uint8ClampedArray(width * height * 4);
+    const tiltRad = (6 * Math.PI) / 180;
+    const cosT = Math.cos(tiltRad);
+    const sinT = Math.sin(tiltRad);
+
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        // Map (x, y) back into document coordinates rotated +6 deg.
+        const u = (x - 80) * cosT + (y - 80) * sinT + 80;
+        const v = -(x - 80) * sinT + (y - 80) * cosT + 80;
+        const isLine = u >= 24 && u <= 136 && v >= 24 && v <= 136 && Math.round(v) % 16 === 0;
+        const val = isLine ? 30 : 235;
+        const i = (y * width + x) * 4;
+        data[i] = val;
+        data[i + 1] = val;
+        data[i + 2] = val;
+        data[i + 3] = 255;
+      }
+    }
+
+    const skewed: PixelImage = { data, width, height };
+    const est = estimateDocumentSkewAngle(skewed);
+    expect(Math.abs(est.angleDeg)).toBeGreaterThan(3.5);
+    expect(est.confidence).toBeGreaterThan(0.15);
+
+    const leveled = deskewImage(skewed, est.angleDeg);
+    // Measure row projection variance before vs after leveling: horizontal lines align tightly after deskew.
+    const rowDarkEnergy = (img: PixelImage) => {
+      let e = 0;
+      let prev = 0;
+      for (let y = 20; y < img.height - 20; y++) {
+        let darkCount = 0;
+        for (let x = 20; x < img.width - 20; x++) {
+          if (img.data[(y * img.width + x) * 4] < 140) darkCount++;
+        }
+        if (y > 20) e += (darkCount - prev) * (darkCount - prev);
+        prev = darkCount;
+      }
+      return e;
+    };
+    expect(rowDarkEnergy(leveled)).toBeGreaterThan(rowDarkEnergy(skewed) * 2);
   });
 });

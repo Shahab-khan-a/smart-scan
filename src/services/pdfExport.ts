@@ -85,6 +85,12 @@ export function buildPdfFromJpeg(
     `5 0 obj\n<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`,
   );
 
+  // 6: Document Info metadata
+  offsets.push(bytePos);
+  pushStr(
+    '6 0 obj\n<< /Title (Clean Scan Document) /Creator (Clean Scan) /Producer (Clean Scan Offline PDF Engine) >>\nendobj\n',
+  );
+
   // xref
   const xrefPos = bytePos;
   pushStr(`xref\n0 ${offsets.length}\n`);
@@ -95,7 +101,7 @@ export function buildPdfFromJpeg(
   }
 
   pushStr(
-    `trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`,
+    `trailer\n<< /Size ${offsets.length} /Root 1 0 R /Info 6 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`,
   );
 
   return concatUint8(chunks);

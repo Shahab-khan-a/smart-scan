@@ -553,7 +553,7 @@ export function removeShadows(image: PixelImage, strength: number): PixelImage {
     }
     meanBg /= Math.max(1, n);
     const litBg = percentile(hist, n, 0.88);
-    const targetBg = Math.min(246, meanBg + effectiveS * 0.94 * Math.max(0, litBg - meanBg));
+    const targetBg = Math.min(252, meanBg + effectiveS * 0.98 * Math.max(0, litBg - meanBg));
 
     for (let p = 0, i = c; p < n; p++, i += 4) {
       const b = Math.max(bg[p], 12);
@@ -571,9 +571,10 @@ export function removeShadows(image: PixelImage, strength: number): PixelImage {
 /* ------------------------------------------------------------------ */
 
 /**
- * Adaptive edge-preserving 3x3 bilateral denoise: removes background pixel
- * noise while automatically dialing denoising strength down to 0 in regions
- * containing fine text strokes, punctuation, decimal points, or table lines.
+ * Adaptive edge-preserving 3x3 bilateral + chroma-grain denoise:
+ * removes camera sensor noise, color speckle, and paper grain while
+ * automatically dialing denoising down to 0 in regions with fine text strokes,
+ * punctuation, decimal points, or table lines.
  */
 export function denoiseImage(
   image: PixelImage,
@@ -592,7 +593,7 @@ export function denoiseImage(
   // Conservative 3x3 spatial weights (sigma_s = 1.0) so fine strokes aren't bridged.
   const radius = 1;
   const spatial = [0.3679, 0.6065, 0.3679, 0.6065, 1.0, 0.6065, 0.3679, 0.6065, 0.3679];
-  const sigmaR = 12 + s * 12; // 12..24 conservative range sigma
+  const sigmaR = 14 + s * 14; // 14..28 smooths camera grain on flat paper safely
   const twoSigmaR2 = 2 * sigmaR * sigmaR;
   const rangeLut = new Float32Array(256);
   for (let d = 0; d < 256; d++) {
@@ -639,6 +640,8 @@ export function denoiseImage(
       let rSum = 0;
       let gSum = 0;
       let bSum = 0;
+      let neighborLumSum = 0;
+      let neighborCount = 0;
 
       for (let dy = -radius; dy <= radius; dy++) {
         const yy = y + dy < 0 ? 0 : y + dy >= h ? h - 1 : y + dy;
@@ -647,7 +650,12 @@ export function denoiseImage(
         for (let dx = -radius; dx <= radius; dx++) {
           const xx = x + dx < 0 ? 0 : x + dx >= w ? w - 1 : x + dx;
           const nIdx = rowOff + xx;
-          const diff = Math.min(255, Math.round(Math.abs(lum[nIdx] - cLum)));
+          const nLum = lum[nIdx];
+          if (dx !== 0 || dy !== 0) {
+            neighborLumSum += nLum;
+            neighborCount++;
+          }
+          const diff = Math.min(255, Math.round(Math.abs(nLum - cLum)));
           const weight = spatial[spRow + dx + radius] * rangeLut[diff];
           const nOff = nIdx * 4;
           rSum += src[nOff] * weight;
@@ -658,9 +666,37 @@ export function denoiseImage(
       }
 
       const inv = wSum > 0 ? 1 / wSum : 1;
-      out[cOff] = Math.round(src[cOff] * (1 - localStrength) + rSum * inv * localStrength);
-      out[cOff + 1] = Math.round(src[cOff + 1] * (1 - localStrength) + gSum * inv * localStrength);
-      out[cOff + 2] = Math.round(src[cOff + 2] * (1 - localStrength) + bSum * inv * localStrength);
+      let filtR = rSum * inv;
+      let filtG = gSum * inv;
+      let filtB = bSum * inv;
+
+      // Suppress isolated flat-paper camera grain spikes (chroma or speckle) when protected from edges.
+      if (protection > 0.7 && neighborCount === 8) {
+        const ringMean = neighborLumSum / 8;
+        if (Math.abs(cLum - ringMean) > sigmaR * 1.35) {
+          let nr = 0;
+          let ng = 0;
+          let nb = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            const yy = y + dy < 0 ? 0 : y + dy >= h ? h - 1 : y + dy;
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dy === 0) continue;
+              const xx = x + dx < 0 ? 0 : x + dx >= w ? w - 1 : x + dx;
+              const nOff = (yy * w + xx) * 4;
+              nr += src[nOff];
+              ng += src[nOff + 1];
+              nb += src[nOff + 2];
+            }
+          }
+          filtR = filtR * 0.4 + (nr / 8) * 0.6;
+          filtG = filtG * 0.4 + (ng / 8) * 0.6;
+          filtB = filtB * 0.4 + (nb / 8) * 0.6;
+        }
+      }
+
+      out[cOff] = Math.round(src[cOff] * (1 - localStrength) + filtR * localStrength);
+      out[cOff + 1] = Math.round(src[cOff + 1] * (1 - localStrength) + filtG * localStrength);
+      out[cOff + 2] = Math.round(src[cOff + 2] * (1 - localStrength) + filtB * localStrength);
       out[cOff + 3] = src[cOff + 3];
     }
   }
@@ -906,11 +942,10 @@ export function toGrayscale(image: PixelImage): PixelImage {
 }
 
 /**
- * Conservative Sauvola adaptive thresholding:
- * tunes local window size to image resolution and uses gentle sensitivity
- * so thin strokes, small punctuation, decimal points, and table lines remain
- * intact without merging neighboring characters or breaking letters.
- * Small dark components are NEVER deleted.
+ * Multi-scale Sauvola adaptive thresholding:
+ * adapts per-pixel to local brightness and local stroke variance (never global
+ * thresholding) so shadows/gradients become pure #FFFFFF while preserving thin
+ * strokes, small punctuation, decimal points, table lines, and solid headings.
  */
 export function adaptiveThreshold(
   image: PixelImage,
@@ -932,25 +967,139 @@ export function adaptiveThreshold(
     Math.max(1, Math.round(autoRadius)),
     Math.max(1, Math.floor(minSide / 2)),
   );
+  const fineRadius = Math.min(Math.max(1, Math.round(radius / 3)), radius);
   const localMean = boxBlurGray(lum, w, h, radius);
   const localMeanSq = boxBlurGray(lumSq, w, h, radius);
+  const fineMean = fineRadius === radius ? localMean : boxBlurGray(lum, w, h, fineRadius);
 
   const sauvolaK = k > 1 ? clamp(k / 75, 0.10, 0.28) : clamp(k, 0.05, 0.35);
   const data = new Uint8ClampedArray(image.data.length);
   for (let p = 0, i = 0; p < n; p++, i += 4) {
-    const mean = localMean[p];
-    const variance = Math.max(0, localMeanSq[p] - mean * mean);
+    const mean = Math.max(localMean[p], fineMean[p] * 0.96);
+    const variance = Math.max(0, localMeanSq[p] - localMean[p] * localMean[p]);
     const std = Math.sqrt(variance);
     const threshold = mean * (1 + sauvolaK * (std / 128 - 1));
+    // Protect solid interiors of thick bold headings/logos even when std is low inside the stroke.
+    const solidDarkInk = lum[p] < 72 && localMean[p] < 135;
     // Low ink drop floor preserves thin gray text & punctuation while filtering flat paper grain.
     const minInkDrop = mean > 175 ? 9 : 4;
-    const v = lum[p] < threshold && mean - lum[p] >= minInkDrop ? 0 : 255;
+    const isInk = solidDarkInk || (lum[p] < threshold && mean - lum[p] >= minInkDrop);
+    const v = isInk ? 0 : 255;
     data[i] = v;
     data[i + 1] = v;
     data[i + 2] = v;
     data[i + 3] = image.data[i + 3];
   }
   return { data, width: w, height: h };
+}
+
+/**
+ * Adaptive document paper whitener & color-graphic preserver:
+ * uses local Sauvola adaptive thresholds + chroma detection so low-chroma
+ * flat paper becomes clean #FFFFFF without gray blotches or sensor grain,
+ * dark text becomes rich and readable, and colored logos, signatures,
+ * stamps, and photos remain vibrant and untouched.
+ */
+export function cleanDocumentPaper(
+  image: PixelImage,
+  analysis: DocumentRegionAnalysis,
+  shadowRemoval: number,
+  blackAndWhite: boolean,
+): PixelImage {
+  assertValidImage(image);
+  const w = image.width;
+  const h = image.height;
+  const n = w * h;
+  if (Math.min(w, h) < 8 || shadowRemoval < 20) {
+    return { data: new Uint8ClampedArray(image.data), width: w, height: h };
+  }
+
+  const s = clamp(shadowRemoval, 0, 100) / 100;
+  const src = image.data;
+  const lum = new Float32Array(n);
+  const lumSq = new Float32Array(n);
+  for (let p = 0, i = 0; p < n; p++, i += 4) {
+    const l = 0.299 * src[i] + 0.587 * src[i + 1] + 0.114 * src[i + 2];
+    lum[p] = l;
+    lumSq[p] = l * l;
+  }
+
+  const radius = clamp(Math.round(Math.min(w, h) / 28), 3, 28);
+  const localMean = boxBlurGray(lum, w, h, radius);
+  const localMeanSq = boxBlurGray(lumSq, w, h, radius);
+  const out = new Uint8ClampedArray(src.length);
+
+  for (let p = 0, i = 0; p < n; p++, i += 4) {
+    const r = src[i];
+    const g = src[i + 1];
+    const b = src[i + 2];
+    const l = lum[p];
+    const maxC = r > g ? (r > b ? r : b) : g > b ? g : b;
+    const minC = r < g ? (r < b ? r : b) : g < b ? g : b;
+    const chroma = maxC - minC;
+
+    const mean = localMean[p];
+    const variance = Math.max(0, localMeanSq[p] - mean * mean);
+    const std = Math.sqrt(variance);
+    const sauvolaThresh = mean * (1 + 0.14 * (std / 128 - 1));
+    const edgeScore = p < analysis.textLikelihood.length ? analysis.textLikelihood[p] : 0;
+
+    // Color graphics, logos, stamps, highlights, blue ink signatures: preserve color cleanly!
+    const isColoredGraphic = chroma >= 20;
+
+    if (blackAndWhite) {
+      // Preserve strong saturated colored logos/signatures even when cleaning a doc, unless pure neutral text.
+      if (chroma >= 32 && l < 240) {
+        out[i] = r;
+        out[i + 1] = g;
+        out[i + 2] = b;
+        out[i + 3] = src[i + 3];
+        continue;
+      }
+      const solidDarkInk = l < 72 && mean < 135;
+      const minInkDrop = mean > 175 ? 9 : 4;
+      const isInk = solidDarkInk || (l < sauvolaThresh && mean - l >= minInkDrop);
+      const v = isInk ? 0 : 255;
+      out[i] = v;
+      out[i + 1] = v;
+      out[i + 2] = v;
+      out[i + 3] = src[i + 3];
+      continue;
+    }
+
+    // Standard document cleaning (Smart Clean / Auto Clean):
+    // 1. Neutral/low-chroma flat paper above local adaptive threshold -> pure white (#FFFFFF).
+    const paperCutLow = Math.max(sauvolaThresh + 4, mean - 6);
+    const paperCutHigh = Math.max(paperCutLow + 18, mean + 6);
+    if (!isColoredGraphic && edgeScore < 0.18 && l >= paperCutLow && l > 155) {
+      const t = clamp((l - paperCutLow) / Math.max(1, paperCutHigh - paperCutLow), 0, 1);
+      const smooth = t * t * (3 - 2 * t) * Math.min(1, s * 1.15);
+      // Push luminance smoothly toward 255 while neutralizing mild warm/gray paper tint.
+      out[i] = Math.round(r + (255 - r) * smooth);
+      out[i + 1] = Math.round(g + (255 - g) * smooth);
+      out[i + 2] = Math.round(b + (255 - b) * smooth);
+      out[i + 3] = src[i + 3];
+      continue;
+    }
+
+    // 2. Neutral dark ink strokes below local threshold -> deepen dark crispness while keeping anti-aliased shape.
+    if (!isColoredGraphic && (l < sauvolaThresh || edgeScore >= 0.25) && mean - l >= 12) {
+      const depth = clamp((mean - l) / Math.max(40, mean), 0, 1);
+      const darkenGain = 1 - s * 0.34 * depth;
+      out[i] = clamp(Math.round(r * darkenGain), 0, 255);
+      out[i + 1] = clamp(Math.round(g * darkenGain), 0, 255);
+      out[i + 2] = clamp(Math.round(b * darkenGain), 0, 255);
+      out[i + 3] = src[i + 3];
+      continue;
+    }
+
+    out[i] = r;
+    out[i + 1] = g;
+    out[i + 2] = b;
+    out[i + 3] = src[i + 3];
+  }
+
+  return { data: out, width: w, height: h };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1182,6 +1331,16 @@ function runPipelineStages(
   current = selectBestTextCandidate(image, current, s.sharpen, analysis);
   if (capture) capture.textEnhanced = current;
   report(onProgress, 'sharpen', 0.8);
+
+  const normalizedMode = normalizeMode(s.mode);
+  const canWhitenPaper =
+    !s.blackAndWhite &&
+    (normalizedMode === 'auto' || normalizedMode === 'document') &&
+    s.shadowRemoval >= 25;
+
+  if (canWhitenPaper) {
+    current = cleanDocumentPaper(current, analysis, s.shadowRemoval, false);
+  }
 
   if (s.blackAndWhite) {
     const thresholded = adaptiveThreshold(current, 14, 0.14);

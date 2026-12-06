@@ -48,7 +48,7 @@ const MAX_HISTORY_ITEMS = 200;
 export const defaultSettings: Settings = {
   theme: 'light',
   lastEnhanceSettings: defaultEnhanceSettings,
-  outputQuality: 0.92,
+  outputQuality: 0.95,
   maxOutputDimension: 2400,
   autoSaveToGallery: false,
   hasSeenOnboarding: false,

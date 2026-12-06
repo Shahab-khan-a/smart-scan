@@ -145,6 +145,7 @@ export default function EnhanceScreen({ route, navigation }: EnhanceScreenProps)
         {
           quality: Math.round(appSettings.outputQuality * 100),
           maxDimension: appSettings.maxOutputDimension,
+          autoDeskew: !isDocument,
         },
       );
       setLastCleanedUri(result.uri);

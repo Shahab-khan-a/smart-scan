@@ -499,7 +499,9 @@ export function upscaleDocumentSuperRes(
 ): PixelImage {
   assertValidImage(image);
   const longest = Math.max(image.width, image.height);
-  if (longest >= 1100 || longest <= 0) {
+  const highResMode = maxDimension > 1600;
+  const skipThreshold = highResMode ? Math.round(maxDimension * 0.75) : 1100;
+  if (longest >= skipThreshold || longest <= 0) {
     return {
       data: new Uint8ClampedArray(image.data),
       width: image.width,
@@ -507,7 +509,8 @@ export function upscaleDocumentSuperRes(
     };
   }
 
-  const targetLongest = Math.min(maxDimension, Math.max(longest, Math.min(1400, longest * 2)));
+  const targetCap = highResMode ? maxDimension : 1400;
+  const targetLongest = Math.min(maxDimension, Math.max(longest, Math.min(targetCap, longest * 2)));
   const scale = targetLongest / longest;
   if (scale <= 1.05) {
     return {

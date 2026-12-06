@@ -35,7 +35,9 @@ import {
 } from './enhance';
 import { upscaleDocumentSuperRes } from './deblur';
 import {
+  deskewImage,
   detectDocumentCorners,
+  estimateDocumentSkewAngle,
   warpPerspective,
   type DocumentQuad,
 } from './documentScan';
@@ -43,7 +45,7 @@ import { AppError } from './errors';
 import { buildPdfFromJpeg } from './pdfExport';
 
 /** Longest side allowed into the JS pixel pipeline (px). */
-export const MAX_DIMENSION = 1600;
+export const MAX_DIMENSION = 2400;
 
 /** Folder inside the app documents directory where cleaned images land. */
 export const OUTPUT_DIR_NAME = 'CleanScan';
@@ -365,6 +367,8 @@ export interface ProcessOptions {
   /** Optional automatic 4-corner document detection & perspective flatten
    *  before enhancement (off by default when CropScreen already warped). */
   autoCrop?: boolean;
+  /** Optional automatic fine rotation/deskew for slightly tilted document photos. */
+  autoDeskew?: boolean;
   /** Optional explicit 2x super-resolution for tiny low-res inputs; off by default
    *  to preserve exact original strokes without synthetic interpolation. */
   superRes?: boolean;
@@ -412,10 +416,18 @@ export async function processImage(
   if (Math.max(pixels.width, pixels.height) > maxDimension) {
     throw new AppError('image-too-large');
   }
+  let didPerspectiveWarp = false;
   if (options?.autoCrop === true && Math.max(pixels.width, pixels.height) >= 32) {
     const detected = detectDocumentCorners(pixels);
     if (detected) {
       pixels = warpPerspective(pixels, detected.quad, maxDimension);
+      didPerspectiveWarp = true;
+    }
+  }
+  if (options?.autoDeskew === true && !didPerspectiveWarp && Math.min(pixels.width, pixels.height) >= 48) {
+    const skew = estimateDocumentSkewAngle(pixels);
+    if (skew.angleDeg !== 0) {
+      pixels = deskewImage(pixels, skew.angleDeg);
     }
   }
   if (options?.superRes === true) {
@@ -453,8 +465,16 @@ export async function processImage(
   };
 }
 
+export interface PdfExportOptions {
+  /** Ensure at least `minLongSide` px (default 2400px, ~300 DPI on A4) using
+   *  high-quality bicubic/sharpened upscaling when source resolution is lower. */
+  highRes?: boolean;
+  minLongSide?: number;
+  jpegQuality?: number;
+}
+
 /**
- * Export a cleaned JPEG URI to a full-bleed, single-page PDF 100% locally.
+ * Export a cleaned JPEG URI to a full-bleed, high-resolution single-page PDF 100% locally.
  * On web returns a `data:application/pdf;base64,...` URI; on native writes a
  * `.pdf` file into the CleanScan directory.
  */
@@ -462,13 +482,33 @@ export async function exportImageToPdf(
   uri: string,
   width: number,
   height: number,
+  options?: PdfExportOptions,
 ): Promise<{ uri: string; bytes: number }> {
   if (!uri || typeof uri !== 'string') {
     throw new AppError('no-image-selected');
   }
   try {
-    const jpegBytes = await readImageBytes(uri);
-    const pdfBytes = buildPdfFromJpeg(jpegBytes, width, height);
+    let targetW = Math.max(1, Math.round(width));
+    let targetH = Math.max(1, Math.round(height));
+    let jpegBytes: Uint8Array;
+    const minLongSide = options?.minLongSide ?? 2000;
+    const shouldUpscaleForPrint =
+      options?.highRes !== false &&
+      Math.max(targetW, targetH) >= 64 &&
+      Math.max(targetW, targetH) < 1600;
+
+    if (shouldUpscaleForPrint) {
+      const pixels = await decodeJpegToPixels(uri);
+      const upscaled = upscaleDocumentSuperRes(pixels, Math.max(minLongSide, 2400));
+      const hiRes = await encodePixelsToJpeg(upscaled, options?.jpegQuality ?? 96);
+      jpegBytes = await readImageBytes(hiRes.uri);
+      targetW = upscaled.width;
+      targetH = upscaled.height;
+    } else {
+      jpegBytes = await readImageBytes(uri);
+    }
+
+    const pdfBytes = buildPdfFromJpeg(jpegBytes, targetW, targetH);
     const base64 = bytesToBase64(pdfBytes);
     if (Platform.OS === 'web') {
       return {
