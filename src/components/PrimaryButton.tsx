@@ -47,10 +47,10 @@ export default function PrimaryButton({
       ? colors.onPrimary
       : variant === 'secondary'
         ? colors.text
-        : colors.primary;
+        : colors.secondary;
   const borderColor =
     variant === 'outline'
-      ? colors.primary
+      ? colors.secondary
       : variant === 'secondary'
         ? colors.outline
         : 'transparent';

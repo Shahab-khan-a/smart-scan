@@ -133,7 +133,7 @@ export default function SettingsScreen(): React.JSX.Element {
 
       <View style={[styles.card, { backgroundColor: colors.surface, marginTop: spacing.lg }]}>
         <View style={styles.privacyHeader}>
-          <Ionicons name="shield-checkmark-outline" size={22} color={colors.primary} />
+          <Ionicons name="shield-checkmark-outline" size={22} color={colors.secondary} />
           <Text style={[typography.subtitle, { color: colors.text, marginLeft: spacing.sm }]}>
             Privacy
           </Text>

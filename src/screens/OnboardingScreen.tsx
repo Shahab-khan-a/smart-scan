@@ -64,7 +64,7 @@ export default function OnboardingScreen({ navigation }: OnboardingScreenProps):
   return (
     <View style={[styles.root, { backgroundColor: colors.background, padding: spacing?.md ?? 16 }]}>
       <TouchableOpacity onPress={finish} style={styles.skip} accessibilityRole="button" accessibilityLabel="Skip onboarding">
-        <Text style={[styles.skipText, { color: colors.primary }]}>Skip</Text>
+        <Text style={[styles.skipText, { color: colors.secondary }]}>Skip</Text>
       </TouchableOpacity>
 
       <FlatList
@@ -81,7 +81,7 @@ export default function OnboardingScreen({ navigation }: OnboardingScreenProps):
         renderItem={({ item }) => (
           <View style={styles.page}>
             <View style={[styles.iconCircle, { backgroundColor: colors.primaryContainer ?? colors.surfaceVariant }]}>
-              <Ionicons name={item.icon} size={52} color={colors.primary} />
+              <Ionicons name={item.icon} size={52} color={colors.onPrimaryContainer} />
             </View>
             <Text style={[styles.title, { color: colors.onBackground }]}>{item.title}</Text>
             <Text style={[styles.body, { color: colors.onSurfaceVariant }]}>{item.body}</Text>

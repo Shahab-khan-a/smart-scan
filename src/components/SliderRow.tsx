@@ -74,7 +74,7 @@ export default function SliderRow({
       accessibilityValue={{ min, max, now: clamped }}>
       <View style={styles.header}>
         <Text style={[typography.label, { color: colors.text }]}>{label}</Text>
-        <Text style={[typography.label, { color: colors.primary }]}>{display}</Text>
+        <Text style={[typography.label, { color: colors.secondary }]}>{display}</Text>
       </View>
       <View style={styles.row}>
         <TouchableOpacity

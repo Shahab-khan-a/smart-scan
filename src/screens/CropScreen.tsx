@@ -461,7 +461,7 @@ export default function CropScreen({ route, navigation }: CropScreenProps): Reac
           accessibilityRole="button"
           accessibilityLabel="Rotate 90 degrees"
           style={[styles.adjustBtn, { backgroundColor: colors.surface, opacity: busy ? 0.5 : 1 }]}>
-          <Ionicons name="refresh-outline" size={22} color={colors.primary} />
+          <Ionicons name="refresh-outline" size={22} color={colors.secondary} />
           <Text style={[typography.label, { color: colors.text, marginTop: 4 }]}>Rotate 90°</Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -470,7 +470,7 @@ export default function CropScreen({ route, navigation }: CropScreenProps): Reac
           accessibilityRole="button"
           accessibilityLabel="Flip horizontally"
           style={[styles.adjustBtn, { backgroundColor: colors.surface, opacity: busy ? 0.5 : 1 }]}>
-          <Ionicons name="swap-horizontal-outline" size={22} color={colors.primary} />
+          <Ionicons name="swap-horizontal-outline" size={22} color={colors.secondary} />
           <Text style={[typography.label, { color: colors.text, marginTop: 4 }]}>Flip</Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -482,7 +482,7 @@ export default function CropScreen({ route, navigation }: CropScreenProps): Reac
             styles.adjustBtn,
             { backgroundColor: colors.surface, opacity: busy || (!isModified && !showQuad) ? 0.5 : 1 },
           ]}>
-          <Ionicons name="expand-outline" size={22} color={colors.primary} />
+          <Ionicons name="expand-outline" size={22} color={colors.secondary} />
           <Text style={[typography.label, { color: colors.text, marginTop: 4 }]}>Full image</Text>
         </TouchableOpacity>
       </View>

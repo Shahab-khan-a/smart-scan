@@ -4,7 +4,7 @@ import { useColorScheme } from 'react-native';
 import { SettingsContext } from './store/AppContext';
 
 /**
- * Warm Amber Gold & Charcoal theme for Clean Scan.
+ * Sunny Yellow & Charcoal Ink theme for Clean Scan.
  */
 
 export interface ThemeColors {
@@ -32,49 +32,49 @@ export interface ThemeColors {
 }
 
 export const lightColors: ThemeColors = {
-  primary: '#F59E0B',
+  primary: '#FACC15',
   onPrimary: '#18181B',
-  primaryContainer: '#FEF3C7',
-  onPrimaryContainer: '#92400E',
-  secondary: '#D97706',
-  secondaryContainer: '#FFFBEB',
+  primaryContainer: '#FEF9C3',
+  onPrimaryContainer: '#713F12',
+  secondary: '#CA8A04',
+  secondaryContainer: '#FEFCE8',
   onSurface: '#18181B',
   onSurfaceVariant: '#71717A',
   onBackground: '#18181B',
-  outline: '#E7E2DA',
+  outline: '#EFEBD6',
   errorContainer: '#FEE2E2',
-  background: '#FAF8F5',
+  background: '#FFFDF7',
   surface: '#FFFFFF',
-  surfaceVariant: '#F3EFEA',
+  surfaceVariant: '#FEFCE8',
   text: '#18181B',
   textSecondary: '#71717A',
-  border: '#E7E2DA',
+  border: '#EFEBD6',
   error: '#DC2626',
   success: '#16A34A',
-  warning: '#D97706',
+  warning: '#EAB308',
 };
 
 export const darkColors: ThemeColors = {
-  primary: '#F59E0B',
+  primary: '#FACC15',
   onPrimary: '#18181B',
-  primaryContainer: '#33250B',
-  onPrimaryContainer: '#FDE68A',
-  secondary: '#FBBF24',
-  secondaryContainer: '#2B2110',
+  primaryContainer: '#362F09',
+  onPrimaryContainer: '#FEF08A',
+  secondary: '#FDE047',
+  secondaryContainer: '#2A250C',
   onSurface: '#FAFAFA',
   onSurfaceVariant: '#A1A1AA',
   onBackground: '#FAFAFA',
   outline: '#2E2E36',
   errorContainer: '#4C1D24',
-  background: '#121215',
-  surface: '#1C1C21',
-  surfaceVariant: '#27272E',
+  background: '#111113',
+  surface: '#1A1A1E',
+  surfaceVariant: '#25252B',
   text: '#FAFAFA',
   textSecondary: '#A1A1AA',
   border: '#2E2E36',
   error: '#F87171',
   success: '#4ADE80',
-  warning: '#FBBF24',
+  warning: '#FACC15',
 };
 
 export const spacing = {
