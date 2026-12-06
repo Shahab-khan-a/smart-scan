@@ -46,7 +46,7 @@ export default function EmptyState({
             borderRadius: radius.full,
           },
         ]}>
-        <Ionicons name={icon} size={30} color={colors.primary} />
+        <Ionicons name={icon} size={30} color={colors.onPrimaryContainer} />
       </View>
       <Text
         style={[

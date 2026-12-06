@@ -146,13 +146,13 @@ export default function HomeScreen({ navigation }: HomeScreenProps): React.JSX.E
               opacity: pressed ? 0.88 : 1,
             },
           ]}>
-          <View style={[styles.actionIconWrap, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
+          <View style={[styles.actionIconWrap, { backgroundColor: 'rgba(24,24,27,0.12)' }]}>
             <Ionicons name="camera" size={24} color={colors.onPrimary} />
           </View>
           <Text style={[typography.subtitle, { color: colors.onPrimary, marginTop: 12 }]}>
             Scan Camera
           </Text>
-          <Text style={[typography.caption, { color: 'rgba(255,255,255,0.82)', marginTop: 2 }]}>
+          <Text style={[typography.caption, { color: colors.onPrimary, opacity: 0.78, marginTop: 2 }]}>
             Capture document
           </Text>
         </Pressable>
@@ -176,7 +176,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps): React.JSX.E
             },
           ]}>
           <View style={[styles.actionIconWrap, { backgroundColor: colors.primaryContainer }]}>
-            <Ionicons name="images" size={24} color={colors.primary} />
+            <Ionicons name="images" size={24} color={colors.onPrimaryContainer} />
           </View>
           <Text style={[typography.subtitle, { color: colors.text, marginTop: 12 }]}>
             Upload Photo
@@ -200,7 +200,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps): React.JSX.E
         ]}>
         {WORKFLOW_PILLS.map((pill, idx) => (
           <View key={pill.label} style={styles.stripItem}>
-            <Ionicons name={pill.icon} size={16} color={colors.primary} />
+            <Ionicons name={pill.icon} size={16} color={colors.secondary} />
             <Text style={[typography.caption, { color: colors.text, fontWeight: '600', marginLeft: 5 }]}>
               {pill.label}
             </Text>
@@ -221,7 +221,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps): React.JSX.E
         <Text style={[styles.section, { color: colors.text }]}>Recent Scans</Text>
         {recent.length > 0 ? (
           <TouchableOpacity onPress={() => navigation.navigate('History')}>
-            <Text style={{ color: colors.primary, fontWeight: '600' }}>See all</Text>
+            <Text style={{ color: colors.secondary, fontWeight: '600' }}>See all</Text>
           </TouchableOpacity>
         ) : null}
       </View>

@@ -4,7 +4,7 @@ import { useColorScheme } from 'react-native';
 import { SettingsContext } from './store/AppContext';
 
 /**
- * Modern Cobalt Indigo & Midnight Slate theme for Clean Scan.
+ * Warm Amber Gold & Charcoal theme for Clean Scan.
  */
 
 export interface ThemeColors {
@@ -32,48 +32,48 @@ export interface ThemeColors {
 }
 
 export const lightColors: ThemeColors = {
-  primary: '#4F46E5',
-  onPrimary: '#FFFFFF',
-  primaryContainer: '#E0E7FF',
-  onPrimaryContainer: '#1E1B4B',
-  secondary: '#0EA5E9',
-  secondaryContainer: '#E0F2FE',
-  onSurface: '#0F172A',
-  onSurfaceVariant: '#64748B',
-  onBackground: '#0F172A',
-  outline: '#E2E8F0',
+  primary: '#F59E0B',
+  onPrimary: '#18181B',
+  primaryContainer: '#FEF3C7',
+  onPrimaryContainer: '#92400E',
+  secondary: '#D97706',
+  secondaryContainer: '#FFFBEB',
+  onSurface: '#18181B',
+  onSurfaceVariant: '#71717A',
+  onBackground: '#18181B',
+  outline: '#E7E2DA',
   errorContainer: '#FEE2E2',
-  background: '#F6F8FC',
+  background: '#FAF8F5',
   surface: '#FFFFFF',
-  surfaceVariant: '#EEF2F8',
-  text: '#0F172A',
-  textSecondary: '#64748B',
-  border: '#E2E8F0',
+  surfaceVariant: '#F3EFEA',
+  text: '#18181B',
+  textSecondary: '#71717A',
+  border: '#E7E2DA',
   error: '#DC2626',
-  success: '#10B981',
+  success: '#16A34A',
   warning: '#D97706',
 };
 
 export const darkColors: ThemeColors = {
-  primary: '#6366F1',
-  onPrimary: '#FFFFFF',
-  primaryContainer: '#1E2749',
-  onPrimaryContainer: '#C7D2FE',
-  secondary: '#38BDF8',
-  secondaryContainer: '#0C2D48',
-  onSurface: '#F1F5F9',
-  onSurfaceVariant: '#94A3B8',
-  onBackground: '#F1F5F9',
-  outline: '#24314D',
+  primary: '#F59E0B',
+  onPrimary: '#18181B',
+  primaryContainer: '#33250B',
+  onPrimaryContainer: '#FDE68A',
+  secondary: '#FBBF24',
+  secondaryContainer: '#2B2110',
+  onSurface: '#FAFAFA',
+  onSurfaceVariant: '#A1A1AA',
+  onBackground: '#FAFAFA',
+  outline: '#2E2E36',
   errorContainer: '#4C1D24',
-  background: '#0B1120',
-  surface: '#131C31',
-  surfaceVariant: '#1C2742',
-  text: '#F1F5F9',
-  textSecondary: '#94A3B8',
-  border: '#24314D',
+  background: '#121215',
+  surface: '#1C1C21',
+  surfaceVariant: '#27272E',
+  text: '#FAFAFA',
+  textSecondary: '#A1A1AA',
+  border: '#2E2E36',
   error: '#F87171',
-  success: '#34D399',
+  success: '#4ADE80',
   warning: '#FBBF24',
 };
 

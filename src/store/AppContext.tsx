@@ -46,7 +46,7 @@ const SETTINGS_STORAGE_KEY = '@cleanscan/settings/v1';
 const MAX_HISTORY_ITEMS = 200;
 
 export const defaultSettings: Settings = {
-  theme: 'system',
+  theme: 'light',
   lastEnhanceSettings: defaultEnhanceSettings,
   outputQuality: 0.92,
   maxOutputDimension: 2400,
